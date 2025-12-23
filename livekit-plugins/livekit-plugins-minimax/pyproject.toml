@@ -23,7 +23,11 @@ classifiers = [
     "Programming Language :: Python :: 3 :: Only",
 ]
 dependencies = [
+<<<<<<< HEAD
     "livekit-agents[codecs]>=1.3.11",
+=======
+    "livekit-agents[codecs]>=1.4.0.rc1",
+>>>>>>> 0182997e (livekit-agents 1.4.0.rc1)
 ]
 
 [project.urls]
