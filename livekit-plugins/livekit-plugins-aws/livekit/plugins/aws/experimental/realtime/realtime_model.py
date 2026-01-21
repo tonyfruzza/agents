@@ -1997,6 +1997,119 @@ class RealtimeSession(  # noqa: F811
             f"Sent text message (interactive={interactive}): {text[:50]}{'...' if len(text) > 50 else ''}"
         )
 
+    async def inject_system_speech(self, content: str) -> None:
+        """Inject proactive speech content that the assistant will speak aloud.
+
+        This is a Nova Sonic 2.0 feature that allows the system to inject content
+        that the assistant will vocalize. Unlike regular SYSTEM prompts which are
+        silent instructions, SYSTEM_SPEECH content is spoken aloud by the assistant.
+
+        Use cases:
+            - Proactively informing users of events or notifications
+            - Injecting context for the assistant to announce
+            - Triggering the assistant to speak without user input
+
+        Args:
+            content: The text content for the assistant to speak aloud.
+
+        Raises:
+            ValueError: If the model is not Nova Sonic 2.0 (amazon.nova-2-sonic-v1:0).
+
+        Example:
+            # Make the assistant announce a notification
+            await session.inject_system_speech("You have a new message from John.")
+
+            # Proactively provide information
+            await session.inject_system_speech(
+                "I noticed your meeting starts in 5 minutes. Would you like me to prepare a summary?"
+            )
+        """
+        # Version check - only Nova Sonic 2.0 supports SYSTEM_SPEECH
+        if self._realtime_model.model != "amazon.nova-2-sonic-v1:0":
+            raise ValueError(
+                f"inject_system_speech() is only supported by Nova Sonic 2.0 "
+                f"(amazon.nova-2-sonic-v1:0). Current model: {self._realtime_model.model}"
+            )
+
+        # Wait for session to be active
+        await self._is_sess_active.wait()
+
+        content_name = str(uuid.uuid4())
+        events = self._event_builder.create_system_speech_content_block(
+            content_name=content_name,
+            content=content,
+        )
+
+        for event in events:
+            await self._send_raw_event(event)
+
+        logger.info(
+            f"Injected SYSTEM_SPEECH: {content[:50]}{'...' if len(content) > 50 else ''}"
+        )
+
+    async def send_text_input(self, content: str, *, role: str = "USER") -> None:
+        """Send cross-modal interactive text input during an active voice session.
+
+        This is a Nova Sonic 2.0 feature that allows injecting text messages during
+        an active voice conversation. The text is sent with interactive=True, which
+        triggers the model to generate a response.
+
+        Use cases:
+            - Injecting text-based context mid-conversation
+            - Sending tool results or external data as text
+            - Providing structured input alongside voice
+
+        Args:
+            content: The text content to inject.
+            role: The role for this content. Typically "USER" for cross-modal input.
+                  Can also be "ASSISTANT" for injecting assistant context.
+
+        Raises:
+            ValueError: If the model is not Nova Sonic 2.0 (amazon.nova-2-sonic-v1:0).
+            ValueError: If the role is not valid for interactive input.
+
+        Example:
+            # Send user text input during a voice session
+            await session.send_text_input("What's the weather in Seattle?")
+
+            # Inject context as the user
+            await session.send_text_input(
+                "Here's the data from the spreadsheet: Sales Q1: $1.2M, Q2: $1.5M"
+            )
+        """
+        # Version check - only Nova Sonic 2.0 supports cross-modal interactive input
+        if self._realtime_model.model != "amazon.nova-2-sonic-v1:0":
+            raise ValueError(
+                f"send_text_input() is only supported by Nova Sonic 2.0 "
+                f"(amazon.nova-2-sonic-v1:0). Current model: {self._realtime_model.model}"
+            )
+
+        # Validate role
+        valid_roles = ["USER", "ASSISTANT"]
+        role_upper = role.upper()
+        if role_upper not in valid_roles:
+            raise ValueError(
+                f"Invalid role for interactive text input: {role}. "
+                f"Must be one of: {valid_roles}"
+            )
+
+        # Wait for session to be active
+        await self._is_sess_active.wait()
+
+        content_name = str(uuid.uuid4())
+        events = self._event_builder.create_interactive_text_content_block(
+            content_name=content_name,
+            role=cast(Literal["USER", "ASSISTANT", "TOOL", "SYSTEM", "SYSTEM_SPEECH"], role_upper),
+            content=content,
+        )
+
+        for event in events:
+            await self._send_raw_event(event)
+
+        logger.info(
+            f"Sent interactive text ({role_upper}): {content[:50]}{'...' if len(content) > 50 else ''}"
+        )
+
     def commit_audio(self) -> None:
         logger.warning("commit_audio is not supported by Nova Sonic's Realtime API")
 

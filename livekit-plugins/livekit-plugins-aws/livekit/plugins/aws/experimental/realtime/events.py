@@ -11,7 +11,7 @@ from .types import TURN_DETECTION
 
 MEDIA_TYPE = Literal["text/plain", "audio/lpcm", "application/json"]
 TYPE = Literal["TEXT", "AUDIO", "TOOL"]
-ROLE = Literal["USER", "ASSISTANT", "TOOL", "SYSTEM"]
+ROLE = Literal["USER", "ASSISTANT", "TOOL", "SYSTEM", "SYSTEM_SPEECH"]
 GENERATION_STAGE = Literal["SPECULATIVE", "FINAL"]
 STOP_REASON = Literal["PARTIAL_TURN", "END_TURN", "INTERRUPTED"]
 SAMPLE_RATE_HERTZ = Literal[8_000, 16_000, 24_000]
@@ -409,6 +409,56 @@ class SonicEventBuilder:
             )
         )
         return event.model_dump_json(exclude_none=True, by_alias=True)
+
+    def create_system_speech_content_block(
+        self,
+        content_name: str,
+        content: str,
+    ) -> list[str]:
+        """Create a SYSTEM_SPEECH content block for Nova Sonic 2.0 proactive speech.
+
+        SYSTEM_SPEECH content will be spoken aloud by the assistant, unlike SYSTEM
+        which is silent. This enables proactive speech where the system can inject
+        content for the assistant to vocalize.
+
+        Args:
+            content_name: Unique identifier for this content block.
+            content: The text content for the assistant to speak aloud.
+
+        Returns:
+            List of JSON event strings to send to Nova Sonic.
+        """
+        return [
+            self.create_text_content_start_event_interactive(content_name, "SYSTEM_SPEECH"),
+            self.create_text_content_event(content_name, content),
+            self.create_content_end_event(content_name),
+        ]
+
+    def create_interactive_text_content_block(
+        self,
+        content_name: str,
+        role: ROLE,
+        content: str,
+    ) -> list[str]:
+        """Create an interactive text content block for Nova Sonic 2.0 cross-modal input.
+
+        Interactive text input allows injecting text messages during an active voice
+        session, enabling cross-modal input where both audio and text can be sent
+        in the same conversation.
+
+        Args:
+            content_name: Unique identifier for this content block.
+            role: The role for this content (typically "USER" for cross-modal input).
+            content: The text content to inject.
+
+        Returns:
+            List of JSON event strings to send to Nova Sonic.
+        """
+        return [
+            self.create_text_content_start_event_interactive(content_name, role),
+            self.create_text_content_event(content_name, content),
+            self.create_content_end_event(content_name),
+        ]
 
     def create_tool_content_start_event(
         self,
